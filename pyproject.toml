@@ -10,17 +10,17 @@ readme = "./README.md"
 requires-python = "==3.14.*"
 dependencies = [
     # Main stack.
-    "pydantic>=2.14.3",
+    "pydantic>=2.14.4",
     "pydantic-settings>=2.16.4",
     # Tracing.
     "logfire>=6.2.0",
     "msgpack>=1.2.4",
-    "opentelemetry-api>=1.45.2",
-    "opentelemetry-sdk>=1.45.2",
+    "opentelemetry-api>=1.45.3",
+    "opentelemetry-sdk>=1.45.3",
     # Database.
     "alembic>=1.20.1",
     "asyncpg>=0.32.0",
-    "sqlalchemy[asyncio]>=2.1.8",
+    "sqlalchemy[asyncio]>=2.1.10",
 ]
 
 [project.optional-dependencies]
@@ -40,14 +40,14 @@ include = ["devkit", "devkit.*"]
 lint = [
     # Linters.
     "mypy>=2.4.1",
-    "ruff>=0.17.5",
+    "ruff>=0.17.7",
     "pyright>=1.1.414",
     "python-lsp-server>=1.15.0",
     "pylsp-mypy>=0.8.2",
     # Git hooks.
     "pre-commit>=4.7.0",
     # The `scripts/bump_deps.py` script.
-    "tomlkit>=0.15.2",
+    "tomlkit>=0.15.3",
     # Tracing type stubs.
     "msgpack-types>=0.8.0",
 ]
