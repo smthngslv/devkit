@@ -11,7 +11,7 @@ requires-python = "==3.14.*"
 dependencies = [
     # Main stack.
     "pydantic>=2.14.3",
-    "pydantic-settings>=2.16.2",
+    "pydantic-settings>=2.16.4",
     # Tracing.
     "logfire>=6.2.0",
     "msgpack>=1.2.4",
@@ -40,7 +40,7 @@ include = ["devkit", "devkit.*"]
 lint = [
     # Linters.
     "mypy>=2.4.1",
-    "ruff>=0.17.3",
+    "ruff>=0.17.5",
     "pyright>=1.1.414",
     "python-lsp-server>=1.15.0",
     "pylsp-mypy>=0.8.2",
