@@ -47,7 +47,7 @@ lint = [
     # Git hooks.
     "pre-commit>=4.7.0",
     # The `scripts/bump_deps.py` script.
-    "tomlkit>=0.15.2",
+    "tomlkit>=0.15.3",
     # Tracing type stubs.
     "msgpack-types>=0.8.0",
 ]
