@@ -190,7 +190,7 @@ Import a real child module through its parent when that namespace is useful, suc
 `devkit.db.service`; Python finds the subpackage even when the parent's `__init__.py` does not export it. A package
 facade must explicitly export public objects imported from it. Descendants must import those objects from their
 defining module or target package, not from an ancestor's re-export: `devkit.tracing.tracer` imports `Context` from
-`devkit.tracing.context`, not from `devkit.tracing`. This applies to absolute and relative imports. A package
+`devkit.tracing.context`, not from `devkit.tracing`. Ruff requires absolute imports. A package
 initializer may import children to define its exports. The convention gate checks these first-party boundaries.
 
 ## Naming
@@ -342,7 +342,7 @@ Module groups appear in this order:
 1. Public, then private type aliases.
 2. Public, then private constants.
 3. Public sync, public async, private sync, private async functions.
-4. Public, then private classes.
+4. Public enums, public classes, private enums, then private classes. The gate recognizes direct standard enum bases.
 
 Deviate only for actual definition-time dependencies: constant values, bases, defaults, decorators, or decorators
 that evaluate annotations. Ordinary lazy annotations alone do not require reordering.
@@ -352,10 +352,10 @@ Class groups appear in this order:
 1. Magic, public, protected, then private class attributes.
 2. Public, protected, then private factories; then initialization (`__new__`, `__init__`, `__post_init__`).
 3. Public properties: abstract read-only, concrete read-only, abstract read-write, concrete read-write.
-4. Public sync methods: static/class methods, magic methods, instance methods; abstract before concrete in each group.
+4. Public sync methods: static methods, class methods, magic methods, instance methods; abstract before concrete in each group.
 5. Public async methods, with the same subgroup order.
-6. Protected properties, sync methods, then async methods; abstract before concrete.
-7. Private properties, sync methods, then async methods.
+6. Protected members follow the same property and method order as public members.
+7. Private members follow the same property and method order as public members.
 8. `__del__` last.
 
 ## Custom checks

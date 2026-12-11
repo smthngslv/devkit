@@ -151,7 +151,7 @@ def test_namespace_exemption_belongs_to_the_exported_module(tmp_path: pathlib.Pa
     a different EventBus from another module must not excuse the redundant name
     in events.py. This prevents an unrelated import from disabling the name check.
     """
-    _write(f"from .{imported_module} import EventBus\n", path=tmp_path, name="__init__.py")
+    _write(f"from {tmp_path.name}.{imported_module} import EventBus\n", path=tmp_path, name="__init__.py")
     path: Final[pathlib.Path] = _write(source="class EventBus:\n    pass\n", path=tmp_path, name="events.py")
     if imported_module == "events":
         test_naming.test_class_names_do_not_repeat_their_namespace(path)
@@ -325,20 +325,6 @@ _CASES: Final[tuple[_Case, ...]] = (
     ),
     _Case(
         gate=test_imports.test_package_imports_respect_boundaries,
-        violating="from . import Context\n",
-        clean="from .context import Context\n",
-        name="devkit/tracing/probe.py",
-        scenario="relative-object-export",
-    ),
-    _Case(
-        gate=test_imports.test_package_imports_respect_boundaries,
-        violating="from .. import Service\n",
-        clean="from ..service import Service\n",
-        name="devkit/db/migrations/probe.py",
-        scenario="relative-ancestor-export",
-    ),
-    _Case(
-        gate=test_imports.test_package_imports_respect_boundaries,
         violating="from devkit.db import Missing\n",
         clean="from devkit.db import Service\n",
         name="devkit_tests/probe.py",
@@ -436,6 +422,32 @@ _CASES: Final[tuple[_Case, ...]] = (
         violating=_HEADER + "\n\nclass EventBus:\n    pass\n",
         clean=_HEADER + "\n\nclass Bus:\n    pass\n",
         name="events.py",
+    ),
+    _Case(
+        gate=test_ordering.test_class_members_are_ordered,
+        violating=(
+            "class Record:\n    @classmethod\n    def read(cls): pass\n    @staticmethod\n    def parse(): pass\n"
+        ),
+        clean="class Record:\n    @staticmethod\n    def parse(): pass\n    @classmethod\n    def read(cls): pass\n",
+        scenario="static-before-class",
+    ),
+    _Case(
+        gate=test_ordering.test_class_members_are_ordered,
+        violating="class Record:\n    async def _run(self): pass\n    @staticmethod\n    async def _parse(): pass\n",
+        clean="class Record:\n    @staticmethod\n    async def _parse(): pass\n    async def _run(self): pass\n",
+        scenario="protected-async-static",
+    ),
+    _Case(
+        gate=test_ordering.test_class_members_are_ordered,
+        violating="class Record:\n    def __run(self): pass\n    @classmethod\n    def __parse(cls): pass\n",
+        clean="class Record:\n    @classmethod\n    def __parse(cls): pass\n    def __run(self): pass\n",
+        scenario="private-class-method",
+    ),
+    _Case(
+        gate=test_ordering.test_module_definitions_are_ordered,
+        violating="from enum import StrEnum\nclass Record: pass\nclass Status(StrEnum): pass\n",
+        clean="from enum import StrEnum\nclass Status(StrEnum): pass\nclass Record: pass\n",
+        scenario="enum-before-class",
     ),
     _Case(
         gate=test_ordering.test_module_definitions_are_ordered,
