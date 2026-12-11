@@ -40,8 +40,8 @@ def _get_import_errors(node: ast.AST, current_package: str) -> list[str]:
     if not isinstance(node, ast.ImportFrom):
         return []
 
-    imported_module: Final[str | None] = _resolve_import_module(node, current_package)
-    if imported_module is None:
+    imported_module: Final[str | None] = node.module
+    if node.level or imported_module is None:
         return []
 
     exports: Final[frozenset[str] | None] = _get_exports(imported_module)
@@ -56,22 +56,6 @@ def _get_import_errors(node: ast.AST, current_package: str) -> list[str]:
         if not _is_child_module(imported_module, imported.name)
         and (_is_parent_package(current_package, imported_module) or imported.name not in exports)
     ]
-
-
-def _resolve_import_module(node: ast.ImportFrom, current_package: str) -> str | None:
-    """Resolve an absolute or relative ``from`` import to its module path."""
-    if node.level == 0:
-        return node.module
-
-    parts: Final[list[str]] = current_package.split(".")
-    if node.level > len(parts):
-        return None
-
-    base: Final[list[str]] = parts[: len(parts) - node.level + 1]
-    if node.module is not None:
-        base.extend(node.module.split("."))
-
-    return ".".join(base)
 
 
 def _get_package_name(path: pathlib.Path) -> str | None:
