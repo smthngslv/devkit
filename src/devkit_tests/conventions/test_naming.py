@@ -96,10 +96,8 @@ def _get_lifted_names(marker: pathlib.Path, *, module: str) -> frozenset[str]:
         for node in source.parse(marker).body
         if isinstance(node, ast.ImportFrom)
         and node.module is not None
-        and (
-            (node.level == 1 and node.module == module)
-            or (node.level == 0 and node.module.endswith(f"{marker.parent.name}.{module}"))
-        )
+        and node.level == 0
+        and node.module.split(".")[-2:] == [marker.parent.name, module]
         for alias in node.names
         if alias.asname is None or alias.asname == alias.name
     )

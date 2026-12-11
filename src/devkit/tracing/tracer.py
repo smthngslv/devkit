@@ -754,24 +754,6 @@ class Tracer:
 
         return value
 
-    @classmethod
-    def __get_arguments(
-        cls: type[Self],
-        signature: inspect.Signature,
-        include_args_: Literal[True] | Set[str] | Mapping[str, str],
-        /,
-        *args: Any,
-        **kwargs: Any,
-    ) -> dict[str, Any]:
-        """Bind call arguments and select values for span attributes."""
-        bound: Final[inspect.BoundArguments] = signature.bind(*args, **kwargs)
-        bound.apply_defaults()
-
-        if isinstance(include_args_, Mapping):
-            return {name: cls.__resolve_argument_path(bound.arguments, path) for name, path in include_args_.items()}
-
-        return {key: value for key, value in bound.arguments.items() if include_args_ is True or key in include_args_}
-
     @staticmethod
     def __iterate[Y](
         iterator: Iterator[Y],
@@ -830,6 +812,24 @@ class Tracer:
         else:
             with reattach():
                 manager.__exit__(None, None, None)
+
+    @classmethod
+    def __get_arguments(
+        cls: type[Self],
+        signature: inspect.Signature,
+        include_args_: Literal[True] | Set[str] | Mapping[str, str],
+        /,
+        *args: Any,
+        **kwargs: Any,
+    ) -> dict[str, Any]:
+        """Bind call arguments and select values for span attributes."""
+        bound: Final[inspect.BoundArguments] = signature.bind(*args, **kwargs)
+        bound.apply_defaults()
+
+        if isinstance(include_args_, Mapping):
+            return {name: cls.__resolve_argument_path(bound.arguments, path) for name, path in include_args_.items()}
+
+        return {key: value for key, value in bound.arguments.items() if include_args_ is True or key in include_args_}
 
     @staticmethod
     async def __iterate_async[Y](

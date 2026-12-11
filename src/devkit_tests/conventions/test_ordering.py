@@ -25,8 +25,11 @@ _PUBLIC_SYNC_FUNCTION: Final[int] = 4
 _PUBLIC_ASYNC_FUNCTION: Final[int] = 5
 _PRIVATE_SYNC_FUNCTION: Final[int] = 6
 _PRIVATE_ASYNC_FUNCTION: Final[int] = 7
-_PUBLIC_CLASS: Final[int] = 8
-_PRIVATE_CLASS: Final[int] = 9
+_PUBLIC_ENUM: Final[int] = 8
+_PUBLIC_CLASS: Final[int] = 9
+_PRIVATE_ENUM: Final[int] = 10
+_PRIVATE_CLASS: Final[int] = 11
+_ENUM_BASES: Final[frozenset[str]] = frozenset({"Enum", "Flag", "IntEnum", "IntFlag", "ReprEnum", "StrEnum"})
 
 # The ordering rule's class order: attributes by visibility, then factories, `__init__`, properties, sync, async,
 # protected, private, and `__del__` last. Subgroups leave room so abstract-before-concrete fits
@@ -39,20 +42,19 @@ _PUBLIC_FACTORY: Final[int] = 80
 _PROTECTED_FACTORY: Final[int] = 100
 _PRIVATE_FACTORY: Final[int] = 120
 _INITIALIZER: Final[int] = 140
-_PUBLIC_PROPERTY: Final[int] = 160
-_PUBLIC_STATIC_METHOD: Final[int] = 180
-_PUBLIC_MAGIC_METHOD: Final[int] = 200
-_PUBLIC_SYNC_METHOD: Final[int] = 220
-_PUBLIC_ASYNC_STATIC_METHOD: Final[int] = 240
-_PUBLIC_ASYNC_MAGIC_METHOD: Final[int] = 260
-_PUBLIC_ASYNC_METHOD: Final[int] = 280
-_PROTECTED_PROPERTY: Final[int] = 300
-_PROTECTED_SYNC_METHOD: Final[int] = 320
-_PROTECTED_ASYNC_METHOD: Final[int] = 340
-_PRIVATE_PROPERTY: Final[int] = 360
-_PRIVATE_SYNC_METHOD: Final[int] = 380
-_PRIVATE_ASYNC_METHOD: Final[int] = 400
-_DELETER: Final[int] = 420
+_MEMBER_BASE: Final[dict[source.Visibility, int]] = {
+    source.Visibility.PUBLIC: 160,
+    source.Visibility.MAGIC: 160,
+    source.Visibility.PROTECTED: 200,
+    source.Visibility.PRIVATE: 240,
+}
+_WRITABLE_OFFSET: Final[int] = 2
+_SYNC_OFFSET: Final[int] = 4
+_ASYNC_OFFSET: Final[int] = 12
+_CLASS_METHOD_OFFSET: Final[int] = 2
+_MAGIC_METHOD_OFFSET: Final[int] = 4
+_INSTANCE_METHOD_OFFSET: Final[int] = 6
+_DELETER: Final[int] = 280
 
 # Added inside a subgroup, so an abstract member precedes the concrete ones it shares the subgroup with.
 _CONCRETE_OFFSET: Final[int] = 1
@@ -62,8 +64,6 @@ _CONCRETE_OFFSET: Final[int] = 1
 # magic methods; all three participate in initialization.
 _INITIALIZERS: Final[frozenset[str]] = frozenset({"__init__", "__new__", "__post_init__"})
 
-_STATIC_DECORATORS: Final[frozenset[str]] = frozenset({"classmethod", "staticmethod"})
-
 # The ordering rule orders class attributes magic, then public, then private. Protected sits between the two:
 # it is reachable from a subclass and so is less hidden than private, and no further from the top than
 # that. Total over `Visibility`, so a new visibility cannot be added without answering where it sorts.
@@ -72,12 +72,6 @@ _ATTRIBUTE_RANKS: Final[dict[source.Visibility, int]] = {
     source.Visibility.PUBLIC: _PUBLIC_ATTRIBUTE,
     source.Visibility.PROTECTED: _PROTECTED_ATTRIBUTE,
     source.Visibility.PRIVATE: _PRIVATE_ATTRIBUTE,
-}
-
-# Property, sync, async -- the three subgroups the ordering rule gives a member that is not public, in order.
-_RESTRICTED_RANKS: Final[dict[source.Visibility, tuple[int, int, int]]] = {
-    source.Visibility.PROTECTED: (_PROTECTED_PROPERTY, _PROTECTED_SYNC_METHOD, _PROTECTED_ASYNC_METHOD),
-    source.Visibility.PRIVATE: (_PRIVATE_PROPERTY, _PRIVATE_SYNC_METHOD, _PRIVATE_ASYNC_METHOD),
 }
 
 _FACTORY_RANKS: Final[dict[source.Visibility, int]] = {
@@ -193,7 +187,7 @@ def _get_module_rank(node: ast.stmt) -> int | None:
         return _PRIVATE_TYPE_ALIAS if is_private else _PUBLIC_TYPE_ALIAS
 
     if isinstance(node, ast.ClassDef):
-        return _PRIVATE_CLASS if is_private else _PUBLIC_CLASS
+        return _get_class_rank(node, is_private=is_private)
 
     if isinstance(node, ast.AsyncFunctionDef):
         return _PRIVATE_ASYNC_FUNCTION if is_private else _PUBLIC_ASYNC_FUNCTION
@@ -202,6 +196,13 @@ def _get_module_rank(node: ast.stmt) -> int | None:
         return _PRIVATE_SYNC_FUNCTION if is_private else _PUBLIC_SYNC_FUNCTION
 
     return _PRIVATE_CONSTANT if is_private else _PUBLIC_CONSTANT
+
+
+def _get_class_rank(node: ast.ClassDef, *, is_private: bool) -> int:
+    if any(ast.unparse(base).removeprefix("enum.") in _ENUM_BASES for base in node.bases):
+        return _PRIVATE_ENUM if is_private else _PUBLIC_ENUM
+
+    return _PRIVATE_CLASS if is_private else _PUBLIC_CLASS
 
 
 def _get_member_names(node: ast.ClassDef) -> list[str]:
@@ -231,8 +232,8 @@ def _get_member_ranks(node: ast.ClassDef) -> dict[str, int]:
         if name in ranks:
             continue
 
-        if name in writable and _PUBLIC_PROPERTY <= rank < _PUBLIC_STATIC_METHOD:
-            rank += 2
+        if name in writable and isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
+            rank += _WRITABLE_OFFSET
 
         ranks[name] = rank
 
@@ -300,48 +301,30 @@ def _get_method_rank(
     if name in _INITIALIZERS:
         return _INITIALIZER
 
-    if visibility in _RESTRICTED_RANKS:
-        return _get_restricted_rank(member, visibility=visibility, decorators=decorators)
+    rank: int = _MEMBER_BASE[visibility]
+    if not _is_abstract(member, decorators=decorators):
+        rank += _CONCRETE_OFFSET
 
-    return _get_public_rank(member, visibility=visibility, decorators=decorators)
+    if decorators & source.PROPERTY_DECORATORS:
+        return rank
+
+    return rank + _get_method_offset(member, visibility=visibility, decorators=decorators)
 
 
-def _get_restricted_rank(
+def _get_method_offset(
     member: ast.FunctionDef | ast.AsyncFunctionDef, *, visibility: source.Visibility, decorators: AbstractSet[str]
 ) -> int:
-    # Protected abstract members precede concrete ones within each kind; private members retain their order.
-    property_rank, sync_rank, async_rank = _RESTRICTED_RANKS[visibility]
-    offset: Final[int] = (
-        _CONCRETE_OFFSET
-        if visibility is source.Visibility.PROTECTED and not _is_abstract(member, decorators=decorators)
-        else 0
-    )
-    if len(decorators & source.PROPERTY_DECORATORS) > 0:
-        return property_rank + offset
+    rank: Final[int] = _ASYNC_OFFSET if isinstance(member, ast.AsyncFunctionDef) else _SYNC_OFFSET
+    if "staticmethod" in decorators:
+        return rank
 
-    return (async_rank if isinstance(member, ast.AsyncFunctionDef) else sync_rank) + offset
-
-
-def _get_public_rank(
-    member: ast.FunctionDef | ast.AsyncFunctionDef, *, visibility: source.Visibility, decorators: AbstractSet[str]
-) -> int:
-    # Abstract before concrete inside the subgroup, per the ordering rule.
-    offset: Final[int] = 0 if _is_abstract(member, decorators=decorators) else _CONCRETE_OFFSET
-    if len(decorators & source.PROPERTY_DECORATORS) > 0:
-        return _PUBLIC_PROPERTY + offset
-
-    static_rank, magic_rank, instance_rank = (
-        (_PUBLIC_ASYNC_STATIC_METHOD, _PUBLIC_ASYNC_MAGIC_METHOD, _PUBLIC_ASYNC_METHOD)
-        if isinstance(member, ast.AsyncFunctionDef)
-        else (_PUBLIC_STATIC_METHOD, _PUBLIC_MAGIC_METHOD, _PUBLIC_SYNC_METHOD)
-    )
-    if len(decorators & _STATIC_DECORATORS) > 0:
-        return static_rank + offset
+    if "classmethod" in decorators:
+        return rank + _CLASS_METHOD_OFFSET
 
     if visibility is source.Visibility.MAGIC:
-        return magic_rank + offset
+        return rank + _MAGIC_METHOD_OFFSET
 
-    return instance_rank + offset
+    return rank + _INSTANCE_METHOD_OFFSET
 
 
 def _is_factory(member: ast.FunctionDef | ast.AsyncFunctionDef, *, decorators: AbstractSet[str]) -> bool:
