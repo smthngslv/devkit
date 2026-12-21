@@ -39,7 +39,7 @@ include = ["devkit", "devkit.*"]
 [dependency-groups]
 lint = [
     # Linters.
-    "mypy>=2.4.1",
+    "mypy>=2.5.0",
     "ruff>=0.17.7",
     "pyright[nodejs]>=1.1.414",
     "python-lsp-server>=1.15.0",
